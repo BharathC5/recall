@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MCQ Queue Review — TSV</title>
+    <style>
+      :root {
+        --bg: #fff;
+        --card: #fbfbfd;
+        --accent: #1565c0;
+        --ok: #1b8e3a;
+        --bad: #c62828;
+      }
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto,
+          "Helvetica Neue", Arial;
+        margin: 0;
+        background: var(--bg);
+        color: #111;
+      }
+      header {
+        background: linear-gradient(90deg, #eef6ff, white);
+        padding: 14px 18px;
+        border-bottom: 1px solid #e1e1e1;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0;
+      }
+      main {
+        padding: 18px;
+        max-width: 980px;
+        margin: 0 auto;
+      }
+      .controls {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button,
+      input[type="file"] {
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid #cfcfcf;
+        background: white;
+        cursor: pointer;
+      }
+      .status {
+        margin-top: 12px;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .card {
+        background: var(--card);
+        padding: 18px;
+        border-radius: 10px;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.05);
+        margin-top: 18px;
+        min-height: 170px;
+      }
+      .front {
+        font-size: 18px;
+      }
+      .options {
+        margin-top: 14px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .opt-btn {
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #bbb;
+        background: #fff;
+        cursor: pointer;
+        text-align: left;
+        font-size: 15px;
+      }
+      .opt-btn.disabled {
+        opacity: 0.6;
+        pointer-events: none;
+      }
+      .btn-know {
+        background: var(--ok);
+        color: white;
+        border: none;
+      }
+      .btn-dont {
+        background: var(--bad);
+        color: white;
+        border: none;
+      }
+      .small {
+        font-size: 13px;
+        color: #444;
+      }
+      .muted {
+        color: #666;
+        font-size: 13px;
+      }
+      .hidden {
+        display: none;
+      }
+      .progress {
+        height: 10px;
+        background: #eee;
+        border-radius: 8px;
+        overflow: hidden;
+        margin-top: 8px;
+      }
+      .progress > div {
+        height: 100%;
+        background: linear-gradient(90deg, var(--accent), #7fb3ff);
+      }
+      .topic {
+        font-weight: 600;
+        margin-bottom: 6px;
+        color: #333;
+      }
+      .next-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 12px;
+      }
+      .next-btn {
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid #999;
+        background: #fff;
+        cursor: pointer;
+      }
+      .correct {
+        background: linear-gradient(90deg, #dff7df, #bff2c4);
+        border-color: var(--ok);
+        color: var(--ok);
+        font-weight: 600;
+      }
+      .incorrect {
+        background: linear-gradient(90deg, #ffdede, #ffbcbc);
+        border-color: var(--bad);
+        color: var(--bad);
+        font-weight: 600;
+      }
+      footer {
+        padding: 16px;
+        text-align: center;
+        color: #666;
+        font-size: 13px;
+      }
+      .kbd {
+        background: #111;
+        color: #fff;
+        padding: 4px 6px;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>MCQ Queue Review</h1>
+      <div style="margin-left: 12px" class="small">
+        Load TSV (Front[TAB]Back). Buttons A/B/C/D, queue-based revise.
+      </div>
+    </header>
+
+    <main>
+      <div class="controls">
+        <input id="fileInput" type="file" accept=".tsv,.txt" />
+        <button id="startBtn" disabled>Start Review</button>
+        <button id="downloadBtn" class="hidden">Download Remaining TSV</button>
+        <button id="resetBtn" class="hidden">Reset</button>
+        <div style="margin-left: auto" class="small">
+          Keys: <span class="kbd">A</span>/<span class="kbd">B</span>/<span
+            class="kbd"
+            >C</span
+          >/<span class="kbd">D</span> = choose · <span class="kbd">N</span> =
+          Next
+        </div>
+      </div>
+
+      <div class="status">
+        <div class="small">Pass: <b id="passNo">0</b></div>
+        <div class="small">Queue: <b id="queueSize">0</b></div>
+        <div class="small">Revise: <b id="revSize">0</b></div>
+        <div class="small">Seen: <b id="seenCount">0</b></div>
+      </div>
+
+      <div class="progress hidden" id="progWrap">
+        <div id="progBar" style="width: 0%"></div>
+      </div>
+
+      <div id="cardArea" class="card hidden" aria-live="polite">
+        <div class="topic small" id="topicLabel"></div>
+        <div id="frontHtml" class="front"></div>
+
+        <div id="options" class="options" role="list"></div>
+
+        <div class="next-row hidden" id="nextRow">
+          <button id="nextBtn" class="next-btn">Next ▶</button>
+          <div class="muted">
+            Choose an option to reveal. Correct answers are highlighted.
+          </div>
+        </div>
+
+        <div class="muted" style="margin-top: 12px">
+          If you pick correctly the card is removed. If not, it goes to the
+          revise queue (end).
+        </div>
+      </div>
+
+      <div id="doneArea" class="hidden" style="margin-top: 20px">
+        <h3>All done — no cards left!</h3>
+        <p class="small">
+          You cleared the deck. You can download the last remaining cards if
+          any.
+        </p>
+        <button id="restartBtn">Restart with same file</button>
+      </div>
+    </main>
+
+    <footer>Local-only app — your data stays in your browser.</footer>
+
+    <script>
+      (function () {
+        // state
+        let allCards = []; // {front, back, rawFrontText, opts: [{label:'a',text:'...'}], correctIndex:0..3|null}
+        let mainQueue = [],
+          nextQueue = [],
+          passNo = 0,
+          seen = 0;
+        let currentIndex = null;
+
+        // elements
+        const fileInput = document.getElementById("fileInput");
+        const startBtn = document.getElementById("startBtn");
+        const downloadBtn = document.getElementById("downloadBtn");
+        const resetBtn = document.getElementById("resetBtn");
+        const cardArea = document.getElementById("cardArea");
+        const frontHtml = document.getElementById("frontHtml");
+        const optionsDiv = document.getElementById("options");
+        const nextRow = document.getElementById("nextRow");
+        const nextBtn = document.getElementById("nextBtn");
+        const passNoEl = document.getElementById("passNo");
+        const queueSizeEl = document.getElementById("queueSize");
+        const revSizeEl = document.getElementById("revSize");
+        const seenCountEl = document.getElementById("seenCount");
+        const progWrap = document.getElementById("progWrap");
+        const progBar = document.getElementById("progBar");
+        const topicLabel = document.getElementById("topicLabel");
+        const doneArea = document.getElementById("doneArea");
+        const restartBtn = document.getElementById("restartBtn");
+
+        // helpers
+        function parseTSV(text) {
+          const lines = text.split(/\r?\n/).filter(Boolean);
+          const cards = [];
+          for (const ln of lines) {
+            const parts = ln.split("\t");
+            if (parts.length < 2) continue;
+            const front = parts[0].trim();
+            const back = parts.slice(1).join("\t").trim();
+            const raw = front
+              .replace(/<[^>]*>/g, " ")
+              .replace(/\s+/g, " ")
+              .trim();
+            const opts = extractOptions(front);
+            const correctIndex = detectCorrectOption(back, opts);
+            cards.push({ front, back, raw, opts, correctIndex });
+          }
+          return cards;
+        }
+
+        // extract options from front: looks for lines starting with a) b) c) d) or "a)" "a. " then takes next text
+        function extractOptions(frontHtml) {
+          // normalize <br> -> \n for parsing, remove extra tags except br
+          let tmp = frontHtml.replace(/<br\s*\/?>/gi, "\n");
+          // remove other tags
+          tmp = tmp
+            .replace(/<\/?div[^>]*>/gi, "")
+            .replace(/<\/?span[^>]*>/gi, "");
+          // split lines
+          const lines = tmp
+            .split(/\n/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const opts = [];
+          for (const line of lines) {
+            const m =
+              line.match(/^\s*([abcd])\)\s*(.*)$/i) ||
+              line.match(/^\s*([abcd])\.\s*(.*)$/i) ||
+              line.match(/^\s*([abcd])\s*[:\-]\s*(.*)$/i);
+            if (m) {
+              const label = m[1].toLowerCase();
+              const text = m[2].trim();
+              opts.push({ label, text, html: line }); // keep html line for display
+            }
+          }
+          // if not found, try to split by common pattern (4 lines)
+          if (opts.length === 0) {
+            const maybe = tmp.split(/\n/).slice(-4); // assume last 4 lines are options
+            const letters = ["a", "b", "c", "d"];
+            for (let i = 0; i < maybe.length && i < 4; i++) {
+              // strip leading "a) " if present
+              let t = maybe[i]
+                .replace(/^[a-d]\)\s*/i, "")
+                .replace(/^[a-d]\.\s*/i, "")
+                .trim();
+              opts.push({ label: letters[i], text: t, html: maybe[i] });
+            }
+          }
+          // ensure 4 options (pad if missing)
+          const letters = ["a", "b", "c", "d"];
+          for (let i = 0; i < 4; i++) {
+            if (!opts[i])
+              opts[i] = {
+                label: letters[i],
+                text: "(no option)",
+                html: letters[i] + ") (no option)",
+              };
+          }
+          return opts.slice(0, 4);
+        }
+
+        // detect correct option from back. Handles:
+        // 1) <b>...CORRECT...</b>
+        // 2) presence of '✅'
+        // 3) if back bold contains an option text -> map to index
+        // 4) fallback: try to find which option text is included in back
+        function detectCorrectOption(backHtml, opts) {
+          // try to find bold text content(s)
+          const bMatches = Array.from(backHtml.matchAll(/<b>(.*?)<\/b>/gi)).map(
+            (m) => m[1].trim()
+          );
+          const plainBack = backHtml
+            .replace(/<[^>]+>/g, " ")
+            .replace(/✅/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          // Case: bold contains '✅' or '[CORRECT]'
+          for (const b of bMatches) {
+            const stripped = b
+              .replace(/✅/g, "")
+              .replace(/\[correct\]/i, "")
+              .trim();
+            if (!stripped) continue;
+            // find option index whose text matches or contains stripped
+            for (let i = 0; i < opts.length; i++) {
+              const optText = normalize(opts[i].text);
+              const candidate = normalize(stripped);
+              if (
+                optText &&
+                (optText === candidate ||
+                  optText.includes(candidate) ||
+                  candidate.includes(optText))
+              )
+                return i;
+            }
+          }
+          // If no bold, search for '✅' marker nearest to option text
+          if (backHtml.indexOf("✅") !== -1) {
+            // try to find which option's text occurs near the emoji
+            const plain = backHtml.replace(/<[^>]+>/g, " ");
+            for (let i = 0; i < opts.length; i++) {
+              const pattern = new RegExp(
+                opts[i].text.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&"),
+                "i"
+              );
+              if (pattern.test(plain)) return i;
+            }
+          }
+          // As fallback, try to match any option text inside backHtml
+          for (let i = 0; i < opts.length; i++) {
+            const optNormalized = normalize(opts[i].text);
+            if (!optNormalized) continue;
+            if (normalize(backHtml).includes(optNormalized)) return i;
+          }
+          // final fallback: null (unknown)
+          return null;
+        }
+
+        function normalize(s) {
+          return (s || "")
+            .toString()
+            .replace(/<[^>]*>/g, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toLowerCase();
+        }
+
+        function startReview() {
+          if (allCards.length === 0) return alert("Load a TSV first.");
+          mainQueue = allCards.map((_, i) => i);
+          nextQueue = [];
+          passNo = 1;
+          seen = 0;
+          updateCounters();
+          cardArea.classList.remove("hidden");
+          progWrap.classList.remove("hidden");
+          downloadBtn.classList.remove("hidden");
+          resetBtn.classList.remove("hidden");
+          doneArea.classList.add("hidden");
+          showNext();
+        }
+
+        function updateCounters() {
+          passNoEl.textContent = passNo;
+          queueSizeEl.textContent = mainQueue.length;
+          revSizeEl.textContent = nextQueue.length;
+          seenCountEl.textContent = seen;
+          const total = mainQueue.length + seen;
+          const pct = total ? Math.round((seen / total) * 100) : 100;
+          progBar.style.width = pct + "%";
+        }
+
+        function classifyTopic(raw) {
+          const q = raw.toLowerCase();
+          if (/town|vastu|architecture|chhatri|nagara|grid|manasara/.test(q))
+            return "Town Planning & Architecture";
+          if (
+            /ayur|dosha|pranayama|dhatu|charaka|sushruta|abhyanga|tridosha|health|wellness|yoga/.test(
+              q
+            )
+          )
+            return "Health & Ayurveda";
+          if (/agri|panchagavya|vrksayurveda|soil|crop|beej|ritu|farm/.test(q))
+            return "Agriculture & Vrikshayurveda";
+          if (
+            /arthash|raja|dandaniti|govern|saptanga|king|raja-dharma|samah/.test(
+              q
+            )
+          )
+            return "Governance & Public Administration";
+          if (
+            /sdg|sustainable|climate|vasudhaiva|rainwater|water harvesting|stepwell/.test(
+              q
+            )
+          )
+            return "Sustainable Dev & SDGs";
+          if (
+            /water|stepwell|baoli|solar|surya|energy|ventilation|temple|johad/.test(
+              q
+            )
+          )
+            return "Energy / Water / Cities";
+          if (
+            /iron|steel|wootz|zinc|astronomy|planet|yantra|azimuth|metallurgy/.test(
+              q
+            )
+          )
+            return "Metallurgy & Astronomy";
+          return "Final Integration & Perspectives";
+        }
+
+        function showNext() {
+          // reset UI
+          optionsDiv.innerHTML = "";
+          nextRow.classList.add("hidden");
+
+          if (mainQueue.length === 0) {
+            if (nextQueue.length === 0) {
+              finishAll();
+              return;
+            } else {
+              mainQueue = nextQueue.slice();
+              nextQueue = [];
+              passNo++;
+              seen = 0;
+            }
+          }
+          currentIndex = mainQueue.shift();
+          seen++;
+          const card = allCards[currentIndex];
+
+          // render front (preserve simple HTML tags)
+          frontHtml.innerHTML = card.front;
+          topicLabel.textContent = classifyTopic(card.raw);
+          // render options as buttons A-D
+          optionsDiv.innerHTML = "";
+          card.opts.forEach((opt, idx) => {
+            const btn = document.createElement("button");
+            btn.className = "opt-btn";
+            btn.innerHTML = `<strong>${opt.label.toUpperCase()})</strong> &nbsp; <span>${escapeHtml(
+              opt.text
+            )}</span>`;
+            btn.dataset.optIndex = idx;
+            btn.onclick = () => chooseOption(idx);
+            optionsDiv.appendChild(btn);
+          });
+
+          updateCounters();
+        }
+
+        function escapeHtml(s) {
+          // attempt to preserve any small HTML, but we already extracted plain text into opt.text
+          return s;
+        }
+
+        function chooseOption(chosen) {
+          // disable all options
+          Array.from(optionsDiv.querySelectorAll("button")).forEach((b) => {
+            b.classList.add("disabled");
+            b.disabled = true;
+          });
+
+          const card = allCards[currentIndex];
+          const correct = card.correctIndex;
+          // if we know correct index
+          if (correct === null) {
+            // can't auto-detect correct: reveal back and mark wrong if user selected not matching textual detection
+            // show back content and treat chooses as "if clicked option text appears in back then correct"
+            // but for safety, we'll display back and ask user to press Next and we consider incorrect (push to revise) if user clicked anything not exact match.
+            // Reveal back:
+            revealBackUI(null, chosen);
+            nextRow.classList.remove("hidden");
+            // mark as wrong by default (put into revise queue)
+            nextQueue.push(currentIndex);
+            return;
+          }
+
+          // highlight chosen and correct
+          const allBtns = Array.from(optionsDiv.querySelectorAll("button"));
+          const chosenBtn = allBtns.find(
+            (b) => Number(b.dataset.optIndex) === chosen
+          );
+          const correctBtn = allBtns.find(
+            (b) => Number(b.dataset.optIndex) === correct
+          );
+          if (chosen === correct) {
+            chosenBtn.classList.add("correct");
+            // card is removed (do not add to nextQueue)
+          } else {
+            chosenBtn.classList.add("incorrect");
+            if (correctBtn) correctBtn.classList.add("correct");
+            // push to revise queue
+            nextQueue.push(currentIndex);
+          }
+          // show back as well (full back)
+          revealBackUI(correct, chosen);
+          nextRow.classList.remove("hidden");
+          updateCounters();
+        }
+
+        function revealBackUI(correctIndex, chosenIndex) {
+          // append a small full-back block under options for clarity
+          const backBlock = document.createElement("div");
+          backBlock.style.marginTop = "12px";
+          backBlock.innerHTML = `<div style="font-weight:600">Answer / Explanation</div><div style="margin-top:6px">${allCards[currentIndex].back}</div>`;
+          optionsDiv.parentNode.insertBefore(backBlock, nextRow);
+          // show Next after a brief delay
+        }
+
+        function finishAll() {
+          cardArea.classList.add("hidden");
+          doneArea.classList.remove("hidden");
+          startBtn.disabled = false;
+          updateCounters();
+          progBar.style.width = "100%";
+        }
+
+        function downloadRemaining() {
+          const rem = mainQueue.concat(nextQueue);
+          if (rem.length === 0) return alert("No remaining cards.");
+          const lines = rem.map((i) => {
+            const c = allCards[i];
+            return c.front + "\t" + c.back;
+          });
+          const blob = new Blob([lines.join("\n")], {
+            type: "text/tab-separated-values;charset=utf-8",
+          });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "revise_cards.tsv";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        }
+
+        // events
+        fileInput.addEventListener("change", (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const r = new FileReader();
+          r.onload = (ev) => {
+            try {
+              allCards = parseTSV(ev.target.result);
+              if (allCards.length === 0) return alert("No cards parsed.");
+              startBtn.disabled = false;
+              alert(
+                "Loaded " + allCards.length + " cards. Click Start Review."
+              );
+            } catch (err) {
+              alert("Error parsing file: " + err);
+            }
+          };
+          r.readAsText(f, "utf-8");
+        });
+
+        startBtn.addEventListener("click", startReview);
+        nextBtn.addEventListener("click", () => {
+          /* remove any back block before next */
+          const blocks = Array.from(
+            document.querySelectorAll("#cardArea > div")
+          ).filter(
+            (n) =>
+              n && n.innerText && n.innerText.includes("Answer / Explanation")
+          );
+          blocks.forEach((b) => b.remove());
+          showNext();
+        });
+        downloadBtn.addEventListener("click", downloadRemaining);
+        resetBtn.addEventListener("click", () => location.reload());
+        restartBtn.addEventListener("click", () => {
+          mainQueue = allCards.map((_, i) => i);
+          nextQueue = [];
+          passNo = 1;
+          seen = 0;
+          cardArea.classList.remove("hidden");
+          doneArea.classList.add("hidden");
+          showNext();
+        });
+
+        // keyboard shortcuts A/B/C/D and N for next
+        window.addEventListener("keydown", (e) => {
+          if (cardArea.classList.contains("hidden")) return;
+          const key = e.key.toLowerCase();
+          if (["a", "b", "c", "d"].includes(key)) {
+            e.preventDefault();
+            // find button labelled with label
+            const btns = Array.from(
+              optionsDiv.querySelectorAll("button")
+            ).filter((b) => !b.disabled);
+            if (btns.length === 0) return;
+            // determine mapping: first button is a, second b etc (we built that way)
+            const idx = ["a", "b", "c", "d"].indexOf(key);
+            if (idx >= 0 && idx < btns.length) btns[idx].click();
+          } else if (key === "n") {
+            e.preventDefault();
+            if (!nextRow.classList.contains("hidden")) nextBtn.click();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
