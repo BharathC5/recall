@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Recall Loop</title>
+    <title>RecallLoop Study</title>
     <style>
       :root {
         /* Palette */
@@ -447,14 +447,13 @@
         }
       }
     </style>
-    <link rel="icon" href="/favicon.png" />
   </head>
   <body>
     <div class="app-container">
       <!-- Header -->
       <header class="header">
         <div class="title">
-          <h1>Recall<span>Loop</span></h1>
+          <h1>RecallLoop <span>Study</span></h1>
         </div>
         <div class="controls-bar">
           <div class="mode-switch">
@@ -470,11 +469,11 @@
             </button>
           </div>
           <label class="file-label">
-            Upload TSV
+            Upload File
             <input
               type="file"
               id="fileInput"
-              accept=".tsv,.txt"
+              accept=".tsv,.txt,.json"
               style="display: none"
             />
           </label>
@@ -518,7 +517,7 @@
           style="text-align: center; justify-content: center"
         >
           <h2 style="color: var(--text-muted)">Ready to RecallLoop?</h2>
-          <p style="color: #9ca3af">Upload a TSV file [Question TAB Answer]</p>
+          <p style="color: #9ca3af">Upload TSV, HTML, or JSON Data</p>
           <div style="margin-top: 10px; font-size: 0.8rem; color: #9ca3af">
             Shortcuts: <span class="kbd-hint">←</span>
             <span class="kbd-hint">→</span> Nav |
@@ -585,7 +584,7 @@
         </div>
         <div class="social-links">
           <a
-            href="https://github.com/bharath"
+            href="https://github.com/BharathC5"
             target="_blank"
             class="social-icon"
             title="GitHub"
@@ -598,7 +597,7 @@
             </svg>
           </a>
           <a
-            href="https://linkedin.com/in/bharath"
+            href="https://www.linkedin.com/in/bharath-chandru-3237a5304/"
             target="_blank"
             class="social-icon"
             title="LinkedIn"
@@ -658,7 +657,7 @@
         const f = e.target.files[0];
         if (f) {
           const r = new FileReader();
-          r.onload = (ev) => parseTSV(ev.target.result);
+          r.onload = (ev) => loadData(ev.target.result);
           r.readAsText(f);
         }
       });
@@ -696,7 +695,78 @@
         }
       });
 
-      function parseTSV(text) {
+      function loadData(text) {
+        const trimmed = text.trim();
+        // Check for JSON format
+        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+          parseJSONFormat(text);
+        }
+        // Check for Custom HTML format
+        else if (text.includes("</div>") || text.includes("<div")) {
+          parseHTMLFormat(text);
+        }
+        // Fallback to TSV
+        else {
+          parseStandardTSV(text);
+        }
+      }
+
+      function parseJSONFormat(text) {
+        try {
+          let data = JSON.parse(text);
+          if (!Array.isArray(data)) data = [data];
+
+          const cards = data.map((item) => {
+            const opts = [];
+            let correctText = "";
+
+            if (item.options) {
+              Object.keys(item.options).forEach((key) => {
+                const label = key.toLowerCase();
+                const val = item.options[key];
+                opts.push({ label: label, text: val });
+
+                // Check if this option is the correct one based on key
+                if (item.correct && item.correct.toLowerCase() === label) {
+                  correctText = val;
+                }
+              });
+            }
+
+            // Construct a 'back' content that simulates the Bold format for the answer matcher
+            // and adds the explanation.
+            let backContent = "";
+            if (correctText) {
+              backContent = `<b>${correctText}</b>`;
+            }
+            if (item.explanation) {
+              backContent += `<br><br><i>${item.explanation}</i>`;
+            }
+
+            // Prepend Unit/Topic to question if available
+            let frontContent = item.question;
+            if (item.unit || item.topic) {
+              const meta = [item.unit, item.topic].filter(Boolean).join(" • ");
+              frontContent = `<div style="font-size:0.85em; color:#6b7280; margin-bottom:8px; font-weight:600">${meta}</div>${item.question}`;
+            }
+
+            return {
+              front: frontContent,
+              back: backContent,
+              opts: opts,
+              id: item.id || Math.random().toString(36),
+            };
+          });
+
+          state.deck = cards;
+          initDeck();
+        } catch (e) {
+          console.error(e);
+          alert("Invalid JSON format. Please check your file.");
+        }
+      }
+
+      function parseStandardTSV(text) {
         const lines = text.split(/\r?\n/).filter((l) => l.trim());
         state.deck = lines
           .map((line) => {
@@ -714,6 +784,70 @@
           })
           .filter(Boolean);
 
+        initDeck();
+      }
+
+      function parseHTMLFormat(text) {
+        // Regex to extract each div content
+        const divRegex = /<div[^>]*>(.*?)<\/div>/gis;
+        const cards = [];
+        let match;
+
+        while ((match = divRegex.exec(text)) !== null) {
+          const content = match[1];
+          // Split by br tags to get lines
+          const lines = content
+            .split(/<br\s*\/?>/i)
+            .map((l) => l.trim())
+            .filter((l) => l);
+
+          let question = "";
+          let correctText = "";
+          const opts = [];
+
+          lines.forEach((line) => {
+            // Check for question (starts with number)
+            if (/^\d+\./.test(line)) {
+              question = line.replace(/^\d+\.\s*/, "");
+            }
+            // Check for options (starts with a. b. etc OR has checkmark)
+            else if (/^[a-d]\./i.test(stripHtml(line)) || line.includes("✅")) {
+              const isCorrect = line.includes("✅");
+              // Remove checkmark and bold tags for clean text
+              // also remove the label "a. " to store clean option text
+              let cleanLine = line
+                .replace(/✅/g, "")
+                .replace(/<\/?b>/gi, "")
+                .trim();
+              const labelMatch = cleanLine.match(/^([a-d])\.\s*(.*)/i);
+
+              if (labelMatch) {
+                const label = labelMatch[1].toLowerCase();
+                const optText = labelMatch[2].trim();
+                opts.push({ label, text: optText });
+
+                if (isCorrect) {
+                  correctText = optText;
+                }
+              }
+            }
+          });
+
+          if (question && opts.length > 0) {
+            cards.push({
+              front: question,
+              back: correctText,
+              opts: opts,
+              id: Math.random().toString(36),
+            });
+          }
+        }
+
+        state.deck = cards;
+        initDeck();
+      }
+
+      function initDeck() {
         state.stats = { reviseSet: new Set(), correctSet: new Set() };
         state.lastTotalIndex = -1; // Fix initial load jumping
 
@@ -725,6 +859,8 @@
           ui.emptyState.classList.add("hidden");
           ui.mainCard.classList.remove("hidden");
           renderCard();
+        } else {
+          alert("No valid cards found in file.");
         }
       }
 
@@ -782,12 +918,14 @@
           state.activeIndices = state.deck.map((_, i) => i);
 
           // Auto-advance to next card logic:
+          // If we have a stored index, increment it to show the next one
           let resumeIndex =
             state.lastTotalIndex !== undefined ? state.lastTotalIndex + 1 : 0;
 
-          // Bounds check
+          // Bounds check (don't go past end)
           if (resumeIndex >= state.activeIndices.length) {
             resumeIndex = state.activeIndices.length - 1;
+            // If deck length is 0, handle safely
             if (resumeIndex < 0) resumeIndex = 0;
           }
 
@@ -812,7 +950,7 @@
         if (newIdx >= 0 && newIdx < state.activeIndices.length) {
           state.currentIndex = newIdx;
 
-          // Sync lastTotalIndex if looking at total list
+          // If we are browsing 'total', update the saved pointer so it persists if we switch away
           if (state.filter === "total") {
             state.lastTotalIndex = state.currentIndex;
           }
@@ -822,6 +960,7 @@
       }
 
       function renderCard() {
+        // Handle empty filter lists
         if (state.activeIndices.length === 0) {
           ui.cardText.innerHTML = "";
           ui.optList.innerHTML = "";
@@ -840,6 +979,7 @@
 
         if (!card) return;
 
+        // 1. Setup Basic UI
         ui.cardCounter.textContent = `${state.currentIndex + 1}/${
           state.activeIndices.length
         }`;
@@ -848,6 +988,7 @@
         ui.studyTextBox.classList.add("hidden");
         ui.studyTextBox.innerHTML = "";
 
+        // Determine Correct Answer Key
         const backClean = stripHtml(card.back).toLowerCase().trim();
         const boldMatch = card.back.match(
           /<(?:b|strong)>(.*?)<\/(?:b|strong)>/i
@@ -857,6 +998,9 @@
           : backClean;
 
         const hasOptions = card.opts && card.opts.length > 0;
+
+        // FORCED STUDY MODE if filtering by 'correct'
+        // FORCED TEST MODE if filtering by 'revise' (so users can re-attempt)
         const isForceStudy = state.filter === "correct";
         const isForceTest = state.filter === "revise";
 
@@ -869,6 +1013,8 @@
             const btn = document.createElement("button");
             btn.className = "opt-btn";
             btn.innerHTML = `<span class="opt-char">${opt.label}</span> ${opt.text}`;
+
+            // Store cleaned data on element for robust matching later
             const optTextClean = stripHtml(opt.text).toLowerCase().trim();
             btn.dataset.cleanText = optTextClean;
 
@@ -941,8 +1087,12 @@
           btn.classList.add("wrong");
         }
 
+        // --- ROBUST MATCHING USING DATA ATTRIBUTES ---
         all.forEach((b) => {
+          // Read the clean text we stored during render
           const txt = b.dataset.cleanText;
+
+          // Re-verify against key (safe redundancy)
           if (txt && (txt.includes(correctKey) || correctKey.includes(txt))) {
             b.classList.add("correct");
           }
@@ -954,10 +1104,10 @@
       function recordStat(isCorrect, index) {
         if (isCorrect) {
           state.stats.correctSet.add(index);
-          state.stats.reviseSet.delete(index);
+          state.stats.reviseSet.delete(index); // If correct, remove from revise
         } else {
           state.stats.reviseSet.add(index);
-          state.stats.correctSet.delete(index);
+          state.stats.correctSet.delete(index); // If wrong, remove from correct
         }
         updateStatsUI();
       }
